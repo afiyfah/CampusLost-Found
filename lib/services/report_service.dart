@@ -1,4 +1,3 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -7,13 +6,27 @@ class ReportService {
       reports =
       FirebaseFirestore.instance.collection('reports');
 
-  // Membaca seluruh laporan
+  // Memastikan pengguna menggunakan akun terdaftar.
+  static User requireRegisteredUser() {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null || user.isAnonymous) {
+      throw StateError(
+        'Silakan login menggunakan akun terdaftar '
+        'untuk melanjutkan.',
+      );
+    }
+
+    return user;
+  }
+
+  // Membaca seluruh laporan.
   static Stream<QuerySnapshot<Map<String, dynamic>>>
       watchAll() {
     return reports.snapshots();
   }
 
-  // Membaca laporan milik pengguna
+  // Membaca laporan milik pengguna.
   static Stream<QuerySnapshot<Map<String, dynamic>>>
       watchMine() {
     final uid = FirebaseAuth.instance.currentUser?.uid;
@@ -27,7 +40,7 @@ class ReportService {
         .snapshots();
   }
 
-  // Menambahkan laporan
+  // Menambahkan laporan baru.
   static Future<void> create({
     required String reportType,
     required String itemName,
@@ -39,11 +52,7 @@ class ReportService {
     required String contact,
     required String imageUrl,
   }) async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-
-    if (uid == null) {
-      throw StateError('Pengguna belum login.');
-    }
+    final user = requireRegisteredUser();
 
     await reports.add({
       'reportType': reportType,
@@ -51,19 +60,21 @@ class ReportService {
       'category': category,
       'location': location.trim(),
       'eventDate': Timestamp.fromDate(eventDate),
-      'eventTime': eventTime,
+      'eventTime': eventTime.trim(),
       'description': description.trim(),
       'contact': contact.trim(),
       'imageUrl': imageUrl.trim(),
       'status': 'aktif',
-      'userId': uid,
+      'userId': user.uid,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
 
-  // Memperbarui status laporan
+  // Memperbarui status laporan menjadi selesai.
   static Future<void> finish(String documentId) async {
+    requireRegisteredUser();
+
     await reports.doc(documentId).update({
       'status': 'selesai',
       'updatedAt': FieldValue.serverTimestamp(),
@@ -71,15 +82,18 @@ class ReportService {
   }
 }
 
+// Mengambil teks dari data Firestore.
 String reportText(
   Map<String, dynamic> data,
   String key, [
   String fallback = '-',
 ]) {
-  final value = data[key]?.toString() ?? '';
+  final value = data[key]?.toString().trim() ?? '';
+
   return value.isEmpty ? fallback : value;
 }
 
+// Mengubah timestamp menjadi tanggal.
 String reportDate(dynamic value) {
   if (value is! Timestamp) {
     return '-';
@@ -87,5 +101,7 @@ String reportDate(dynamic value) {
 
   final date = value.toDate();
 
-  return '${date.day}/${date.month}/${date.year}';
+  return '${date.day.toString().padLeft(2, '0')}/'
+      '${date.month.toString().padLeft(2, '0')}/'
+      '${date.year}';
 }

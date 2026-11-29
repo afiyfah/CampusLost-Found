@@ -29,7 +29,7 @@ void main() {
   group('reportDate', () {
     test('format dd/MM/yyyy', () {
       final ts = Timestamp.fromDate(DateTime(2026, 3, 5));
-      expect(reportDate(ts), '5/3/2026');
+      expect(reportDate(ts), '05/03/2026');
     });
 
     test('bukan Timestamp -> pesan default', () {
