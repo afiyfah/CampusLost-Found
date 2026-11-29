@@ -1,3 +1,4 @@
+
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -21,9 +22,7 @@ class _ReportPageState extends State<ReportPage> {
   final name = TextEditingController();
   final location = TextEditingController();
   final description = TextEditingController();
-  final contact = TextEditingController(
-    text: 'Melalui aplikasi',
-  );
+  final contact = TextEditingController();
   final time = TextEditingController();
 
   final ImagePicker picker = ImagePicker();
@@ -137,6 +136,19 @@ class _ReportPageState extends State<ReportPage> {
     }
   }
 
+  // Menyamakan format nomor dengan validasi di ReportContact.
+  String _normalizeWhatsAppNumber(String phone) {
+    String number = phone.replaceAll(RegExp(r'[^0-9]'), '');
+
+    if (number.startsWith('0')) {
+      number = '62${number.substring(1)}';
+    } else if (number.startsWith('8')) {
+      number = '62$number';
+    }
+
+    return number;
+  }
+
   // Menyimpan laporan ke Firestore
   Future<void> saveReport() async {
     if (!(formKey.currentState?.validate() ?? false)) {
@@ -156,6 +168,7 @@ class _ReportPageState extends State<ReportPage> {
         if (imageName == null || imageName.isEmpty) {
           throw Exception('Nama file foto tidak tersedia.');
         }
+
         imageUrl = await CloudinaryService.uploadImage(
           imageBytes: imageBytes,
           fileName: imageName,
@@ -170,7 +183,7 @@ class _ReportPageState extends State<ReportPage> {
         eventDate: date,
         eventTime: time.text.trim(),
         description: description.text,
-        contact: contact.text,
+        contact: contact.text.trim(),
         imageUrl: imageUrl,
       );
 
@@ -190,8 +203,7 @@ class _ReportPageState extends State<ReportPage> {
       location.clear();
       description.clear();
       time.clear();
-
-      contact.text = 'Melalui aplikasi';
+      contact.clear();
 
       setState(() {
         date = DateTime.now();
@@ -487,20 +499,31 @@ class _ReportPageState extends State<ReportPage> {
             const SizedBox(height: 16),
 
             // KONTAK PELAPOR
-            const _FieldLabel('Kontak Pelapor'),
+            const _FieldLabel('Nomor WhatsApp Pelapor'),
 
             TextFormField(
               controller: contact,
+              keyboardType: TextInputType.phone,
               decoration: const InputDecoration(
-                hintText:
-                    'Nomor/kanal yang dapat dihubungi',
+                hintText: 'Contoh: 081234567890 atau +6281234567890',
                 prefixIcon: Icon(Icons.phone_outlined),
               ),
               validator: (value) {
-                if (value == null ||
-                    value.trim().isEmpty) {
-                  return 'Kanal kontak wajib diisi';
+                if (value == null || value.trim().isEmpty) {
+                  return 'Nomor WhatsApp wajib diisi';
                 }
+
+                final normalized =
+                    _normalizeWhatsAppNumber(value);
+
+                final isValid = RegExp(
+                  r'^628[0-9]{7,11}$',
+                ).hasMatch(normalized);
+
+                if (!isValid) {
+                  return 'Masukkan nomor WhatsApp Indonesia yang valid';
+                }
+
                 return null;
               },
             ),
