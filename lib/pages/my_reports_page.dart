@@ -1,15 +1,18 @@
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../services/report_service.dart';
 import '../widgets/report_card.dart';
+import 'edit_report_page.dart';
 
 class MyReportsPage extends StatefulWidget {
   const MyReportsPage({super.key});
 
   @override
-  State<MyReportsPage> createState() => _MyReportsPageState();
+  State<MyReportsPage> createState() =>
+      _MyReportsPageState();
 }
 
 class _MyReportsPageState extends State<MyReportsPage> {
@@ -39,7 +42,11 @@ class _MyReportsPageState extends State<MyReportsPage> {
         ),
         child: Column(
           children: [
-            Icon(icon, color: primary, size: 22),
+            Icon(
+              icon,
+              color: primary,
+              size: 22,
+            ),
             const SizedBox(height: 8),
             Text(
               '$value',
@@ -100,10 +107,8 @@ class _MyReportsPageState extends State<MyReportsPage> {
           const SizedBox(height: 8),
           Text(
             isAll
-                ? 'Laporan yang kamu buat akan tampil '
-                    'di halaman ini.'
-                : 'Belum ada laporan pada kategori '
-                    'yang dipilih.',
+                ? 'Laporan yang kamu buat akan tampil di sini.'
+                : 'Belum ada laporan pada kategori ini.',
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 13,
@@ -114,6 +119,30 @@ class _MyReportsPageState extends State<MyReportsPage> {
         ],
       ),
     );
+  }
+
+  Future<void> _openEdit(
+    QueryDocumentSnapshot<Map<String, dynamic>> doc,
+  ) async {
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => EditReportPage(
+          document: doc,
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+
+    if (updated == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Laporan berhasil diperbarui.',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _finishReport(String documentId) async {
@@ -185,7 +214,9 @@ class _MyReportsPageState extends State<MyReportsPage> {
       ),
       body: uid == null
           ? const Center(
-              child: Text('Sesi pengguna tidak tersedia.'),
+              child: Text(
+                'Sesi pengguna tidak tersedia.',
+              ),
             )
           : StreamBuilder<
               QuerySnapshot<Map<String, dynamic>>>(
@@ -213,16 +244,18 @@ class _MyReportsPageState extends State<MyReportsPage> {
                 final allDocs = snapshot.data!.docs;
 
                 final activeCount = allDocs.where(
-                  (d) => d.data()['status'] == 'aktif',
+                  (doc) =>
+                      doc.data()['status'] == 'aktif',
                 ).length;
 
                 final completedCount = allDocs.where(
-                  (d) => d.data()['status'] == 'selesai',
+                  (doc) =>
+                      doc.data()['status'] == 'selesai',
                 ).length;
 
-                final docs = allDocs.where((d) {
+                final docs = allDocs.where((doc) {
                   return filter == 'semua' ||
-                      d.data()['reportType'] == filter;
+                      doc.data()['reportType'] == filter;
                 }).toList();
 
                 return ListView(
@@ -245,8 +278,8 @@ class _MyReportsPageState extends State<MyReportsPage> {
                               ),
                               const SizedBox(height: 5),
                               Text(
-                                'Pantau barang yang kamu '
-                                'laporkan di sini.',
+                                'Pantau dan perbarui laporan '
+                                'barangmu di sini.',
                                 style: TextStyle(
                                   fontSize: 13,
                                   color: Colors.grey.shade600,
@@ -269,6 +302,7 @@ class _MyReportsPageState extends State<MyReportsPage> {
                         ),
                       ],
                     ),
+
                     const SizedBox(height: 22),
 
                     Row(
@@ -292,6 +326,7 @@ class _MyReportsPageState extends State<MyReportsPage> {
                         ),
                       ],
                     ),
+
                     const SizedBox(height: 24),
 
                     const Text(
@@ -302,6 +337,7 @@ class _MyReportsPageState extends State<MyReportsPage> {
                         color: dark,
                       ),
                     ),
+
                     const SizedBox(height: 12),
 
                     SizedBox(
@@ -329,6 +365,7 @@ class _MyReportsPageState extends State<MyReportsPage> {
                         },
                       ),
                     ),
+
                     const SizedBox(height: 16),
 
                     if (docs.isEmpty) _emptyState(),
@@ -337,17 +374,44 @@ class _MyReportsPageState extends State<MyReportsPage> {
                       ReportCard(document: doc),
 
                       if (doc.data()['status'] == 'aktif')
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            onPressed: () =>
-                                _finishReport(doc.id),
-                            icon: const Icon(
-                              Icons.check_circle_outline,
-                            ),
-                            label: const Text(
-                              'Tandai selesai',
-                            ),
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            top: 8,
+                            bottom: 12,
+                          ),
+                          child: Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () =>
+                                    _openEdit(doc),
+                                icon: const Icon(
+                                  Icons.edit_outlined,
+                                  size: 18,
+                                ),
+                                label: const Text(
+                                  'Edit Laporan',
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: primary,
+                                  side: const BorderSide(
+                                    color: primary,
+                                  ),
+                                ),
+                              ),
+                              TextButton.icon(
+                                onPressed: () =>
+                                    _finishReport(doc.id),
+                                icon: const Icon(
+                                  Icons.check_circle_outline,
+                                ),
+                                label: const Text(
+                                  'Tandai selesai',
+                                ),
+                              ),
+                            ],
                           ),
                         ),
 

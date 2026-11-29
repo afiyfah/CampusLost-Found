@@ -1,12 +1,12 @@
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class ReportService {
-  static final CollectionReference<Map<String, dynamic>>
-      reports =
+  static final CollectionReference<Map<String, dynamic>> reports =
       FirebaseFirestore.instance.collection('reports');
 
-  // Memastikan pengguna menggunakan akun terdaftar.
+  // Validasi akun terdaftar (kontribusi Hasna).
   static User requireRegisteredUser() {
     final user = FirebaseAuth.instance.currentUser;
 
@@ -20,24 +20,20 @@ class ReportService {
     return user;
   }
 
-  // Membaca seluruh laporan.
-  static Stream<QuerySnapshot<Map<String, dynamic>>>
-      watchAll() {
+  // Membaca seluruh laporan dari Firestore.
+  static Stream<QuerySnapshot<Map<String, dynamic>>> watchAll() {
     return reports.snapshots();
   }
 
   // Membaca laporan milik pengguna.
-  static Stream<QuerySnapshot<Map<String, dynamic>>>
-      watchMine() {
+  static Stream<QuerySnapshot<Map<String, dynamic>>> watchMine() {
     final uid = FirebaseAuth.instance.currentUser?.uid;
 
     if (uid == null) {
       throw StateError('Pengguna belum login.');
     }
 
-    return reports
-        .where('userId', isEqualTo: uid)
-        .snapshots();
+    return reports.where('userId', isEqualTo: uid).snapshots();
   }
 
   // Menambahkan laporan baru.
@@ -71,14 +67,89 @@ class ReportService {
     });
   }
 
-  // Memperbarui status laporan menjadi selesai.
-  static Future<void> finish(String documentId) async {
-    requireRegisteredUser();
+  // Mengedit laporan milik akun aktif.
+  static Future<void> update({
+    required String documentId,
+    required String reportType,
+    required String itemName,
+    required String category,
+    required String location,
+    required DateTime eventDate,
+    required String eventTime,
+    required String description,
+    required String contact,
+  }) async {
+    final user = requireRegisteredUser();
+    final ref = reports.doc(documentId);
 
-    await reports.doc(documentId).update({
-      'status': 'selesai',
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    await FirebaseFirestore.instance.runTransaction(
+      (transaction) async {
+        final snapshot = await transaction.get(ref);
+
+        if (!snapshot.exists) {
+          throw StateError('Laporan tidak ditemukan.');
+        }
+
+        final data = snapshot.data()!;
+
+        if (data['userId'] != user.uid) {
+          throw StateError(
+            'Kamu tidak memiliki izin mengedit laporan ini.',
+          );
+        }
+
+        if (data['status'] != 'aktif') {
+          throw StateError(
+            'Hanya laporan aktif yang dapat diedit.',
+          );
+        }
+
+        transaction.update(ref, {
+          'reportType': reportType,
+          'itemName': itemName.trim(),
+          'category': category,
+          'location': location.trim(),
+          'eventDate': Timestamp.fromDate(eventDate),
+          'eventTime': eventTime.trim(),
+          'description': description.trim(),
+          'contact': contact.trim(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      },
+    );
+  }
+
+  // Mengubah status laporan milik pengguna menjadi selesai.
+  static Future<void> finish(String documentId) async {
+    final user = requireRegisteredUser();
+    final ref = reports.doc(documentId);
+
+    await FirebaseFirestore.instance.runTransaction(
+      (transaction) async {
+        final snapshot = await transaction.get(ref);
+
+        if (!snapshot.exists) {
+          throw StateError('Laporan tidak ditemukan.');
+        }
+
+        final data = snapshot.data()!;
+
+        if (data['userId'] != user.uid) {
+          throw StateError(
+            'Kamu tidak memiliki izin mengubah laporan ini.',
+          );
+        }
+
+        if (data['status'] != 'aktif') {
+          throw StateError('Laporan sudah selesai.');
+        }
+
+        transaction.update(ref, {
+          'status': 'selesai',
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      },
+    );
   }
 }
 
@@ -89,7 +160,6 @@ String reportText(
   String fallback = '-',
 ]) {
   final value = data[key]?.toString().trim() ?? '';
-
   return value.isEmpty ? fallback : value;
 }
 
