@@ -2,7 +2,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../services/auth_service.dart';
 import '../services/report_service.dart';
@@ -154,15 +153,6 @@ class ProfilePage extends StatelessWidget {
                       const _StatsSection(),
 
                     const SizedBox(height: 28),
-
-                    const _SectionTitle(
-                      'Detail Akun',
-                    ),
-                    const SizedBox(height: 12),
-
-                    _AccountCard(user: user),
-
-                    const SizedBox(height: 22),
 
                     _AuthActions(user: user),
 
@@ -477,134 +467,6 @@ class _StatCard extends StatelessWidget {
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-// DETAIL IDENTITAS AKUN
-class _AccountCard extends StatelessWidget {
-  final User? user;
-
-  const _AccountCard({required this.user});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFFEAE7F3),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(
-                Icons.shield_outlined,
-                color: profilePurple,
-              ),
-              SizedBox(width: 9),
-              Text(
-                'Identitas Pengguna',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: profileInk,
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 17),
-
-          const Divider(
-            color: Color(0xFFEAE7F3),
-          ),
-
-          const SizedBox(height: 14),
-
-          const Text(
-            'ID Akun Firebase',
-            style: TextStyle(
-              fontSize: 12,
-              color: profileMuted,
-            ),
-          ),
-
-          const SizedBox(height: 9),
-
-          _UidBox(uid: user?.uid),
-        ],
-      ),
-    );
-  }
-}
-
-// SALIN ID AKUN
-class _UidBox extends StatelessWidget {
-  final String? uid;
-
-  const _UidBox({required this.uid});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 13,
-        vertical: 6,
-      ),
-      decoration: BoxDecoration(
-        color: profileBackground,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: const Color(0xFFEAE7F3),
-        ),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: SelectableText(
-              uid ?? 'Belum masuk',
-              style: const TextStyle(
-                fontSize: 12,
-                color: profileInk,
-              ),
-            ),
-          ),
-
-          if (uid != null)
-            IconButton(
-              tooltip: 'Salin ID',
-              icon: const Icon(
-                Icons.copy_outlined,
-                size: 19,
-                color: profilePurple,
-              ),
-              onPressed: () async {
-                await Clipboard.setData(
-                  ClipboardData(text: uid!),
-                );
-
-                if (!context.mounted) return;
-
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'ID akun berhasil disalin.',
-                    ),
-                  ),
-                );
-              },
-            ),
         ],
       ),
     );

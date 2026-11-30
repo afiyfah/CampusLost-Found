@@ -192,7 +192,7 @@ class _ReportPageState extends State<ReportPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Laporan berhasil disimpan ke Firestore!',
+            'Laporan berhasil disimpan.',
           ),
           backgroundColor: Colors.green,
         ),
@@ -214,8 +214,8 @@ class _ReportPageState extends State<ReportPage> {
       if (!mounted) return;
 
       final message = e.code == 'permission-denied'
-          ? 'Izin menulis Firestore belum aktif. '
-              'Periksa Security Rules.'
+          ? 'Kamu belum punya izin untuk menyimpan laporan. '
+              'Silakan masuk dengan akun terlebih dahulu.'
           : 'Gagal menyimpan laporan: '
               '${e.message ?? e.code}';
 

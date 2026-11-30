@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../services/report_service.dart';
+import '../widgets/report_card.dart';
 
 class HomePage extends StatefulWidget {
   final void Function(int tab) onNavigate;
@@ -180,8 +181,8 @@ class _HomePageState extends State<HomePage> {
                   _messageState(
                     Icons.error_outline,
                     'Gagal memuat laporan',
-                    'Tidak dapat membaca data dari '
-                        'Firestore. Silakan coba kembali.',
+                    'Terjadi kendala saat mengambil data. '
+                        'Silakan coba lagi.',
                   )
                 else if (!snapshot.hasData)
                   const Padding(
@@ -200,7 +201,7 @@ class _HomePageState extends State<HomePage> {
                   )
                 else
                   ...filtered.map(
-                    (doc) => _reportCard(doc.data()),
+                    (doc) => ReportCard(document: doc),
                   ),
               ],
             );
@@ -460,173 +461,6 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  // KARTU BARANG DARI FIRESTORE
-  Widget _reportCard(Map<String, dynamic> data) {
-    final imageUrl = reportText(
-      data,
-      'imageUrl',
-      '',
-    );
-
-    final status = reportText(
-      data,
-      'status',
-      'aktif',
-    );
-
-    final isFinished = status == 'selesai';
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFFEAE7F3),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // FOTO BARANG
-          ClipRRect(
-            borderRadius: BorderRadius.circular(13),
-            child: Container(
-              width: 76,
-              height: 86,
-              color: const Color(0xFFF0ECFA),
-              child: imageUrl.startsWith('https://')
-                  ? Image.network(
-                      imageUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (
-                        context,
-                        error,
-                        stackTrace,
-                      ) {
-                        return const Icon(
-                          Icons.inventory_2_outlined,
-                          color: purple,
-                          size: 30,
-                        );
-                      },
-                    )
-                  : const Icon(
-                      Icons.inventory_2_outlined,
-                      color: purple,
-                      size: 30,
-                    ),
-            ),
-          ),
-
-          const SizedBox(width: 13),
-
-          Expanded(
-            child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
-              children: [
-                Text(
-                  reportText(data, 'itemName'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: ink,
-                  ),
-                ),
-
-                const SizedBox(height: 5),
-
-                Text(
-                  reportText(data, 'category'),
-                  style: const TextStyle(
-                    color: muted,
-                    fontSize: 11,
-                  ),
-                ),
-
-                const SizedBox(height: 9),
-
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.location_on_outlined,
-                      color: muted,
-                      size: 14,
-                    ),
-                    const SizedBox(width: 3),
-                    Expanded(
-                      child: Text(
-                        reportText(data, 'location'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: muted,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 5),
-
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.calendar_today_outlined,
-                      color: muted,
-                      size: 12,
-                    ),
-                    const SizedBox(width: 5),
-                    Expanded(
-                      child: Text(
-                        reportDate(data['eventDate']),
-                        style: const TextStyle(
-                          color: muted,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(width: 6),
-
-          // STATUS LAPORAN
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 9,
-              vertical: 6,
-            ),
-            decoration: BoxDecoration(
-              color: isFinished
-                  ? const Color(0xFFDCF5EA)
-                  : lavender,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              status,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: isFinished
-                    ? const Color(0xFF18774C)
-                    : purple,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
