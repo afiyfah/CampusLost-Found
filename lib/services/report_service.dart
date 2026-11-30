@@ -1,4 +1,3 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -36,6 +35,47 @@ class ReportService {
     return reports.where('userId', isEqualTo: uid).snapshots();
   }
 
+  // Validasi konsistensi data laporan (kontribusi Adel).
+  static void validateReportData({
+    required String reportType,
+    required String itemName,
+    required String category,
+    required String location,
+    required String eventTime,
+    required String description,
+    required String contact,
+  }) {
+    const validTypes = ['hilang', 'ditemukan'];
+
+    const validCategories = [
+      'Elektronik',
+      'Dokumen',
+      'Aksesoris',
+      'Perlengkapan',
+      'Lainnya',
+    ];
+
+    if (!validTypes.contains(reportType)) {
+      throw ArgumentError('Jenis laporan tidak valid.');
+    }
+
+    if (!validCategories.contains(category)) {
+      throw ArgumentError('Kategori barang tidak valid.');
+    }
+
+    if (itemName.trim().isEmpty ||
+        location.trim().isEmpty ||
+        description.trim().isEmpty ||
+        contact.trim().isEmpty) {
+      throw ArgumentError('Data wajib belum lengkap.');
+    }
+
+    if (eventTime.trim().isNotEmpty &&
+        !RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(eventTime.trim())) {
+      throw ArgumentError('Gunakan format waktu HH:mm.');
+    }
+  }
+
   // Menambahkan laporan baru.
   static Future<void> create({
     required String reportType,
@@ -49,6 +89,17 @@ class ReportService {
     required String imageUrl,
   }) async {
     final user = requireRegisteredUser();
+
+    // Pemeriksaan data sebelum penyimpanan (kontribusi Adel).
+    validateReportData(
+      reportType: reportType,
+      itemName: itemName,
+      category: category,
+      location: location,
+      eventTime: eventTime,
+      description: description,
+      contact: contact,
+    );
 
     await reports.add({
       'reportType': reportType,
@@ -80,43 +131,49 @@ class ReportService {
     required String contact,
   }) async {
     final user = requireRegisteredUser();
+
+    // Pemeriksaan data sebelum pembaruan (kontribusi Adel).
+    validateReportData(
+      reportType: reportType,
+      itemName: itemName,
+      category: category,
+      location: location,
+      eventTime: eventTime,
+      description: description,
+      contact: contact,
+    );
+
     final ref = reports.doc(documentId);
 
-    await FirebaseFirestore.instance.runTransaction(
-      (transaction) async {
-        final snapshot = await transaction.get(ref);
+    await FirebaseFirestore.instance.runTransaction((transaction) async {
+      final snapshot = await transaction.get(ref);
 
-        if (!snapshot.exists) {
-          throw StateError('Laporan tidak ditemukan.');
-        }
+      if (!snapshot.exists) {
+        throw StateError('Laporan tidak ditemukan.');
+      }
 
-        final data = snapshot.data()!;
+      final data = snapshot.data()!;
 
-        if (data['userId'] != user.uid) {
-          throw StateError(
-            'Kamu tidak memiliki izin mengedit laporan ini.',
-          );
-        }
+      if (data['userId'] != user.uid) {
+        throw StateError('Kamu tidak memiliki izin mengedit laporan ini.');
+      }
 
-        if (data['status'] != 'aktif') {
-          throw StateError(
-            'Hanya laporan aktif yang dapat diedit.',
-          );
-        }
+      if (data['status'] != 'aktif') {
+        throw StateError('Hanya laporan aktif yang dapat diedit.');
+      }
 
-        transaction.update(ref, {
-          'reportType': reportType,
-          'itemName': itemName.trim(),
-          'category': category,
-          'location': location.trim(),
-          'eventDate': Timestamp.fromDate(eventDate),
-          'eventTime': eventTime.trim(),
-          'description': description.trim(),
-          'contact': contact.trim(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-      },
-    );
+      transaction.update(ref, {
+        'reportType': reportType,
+        'itemName': itemName.trim(),
+        'category': category,
+        'location': location.trim(),
+        'eventDate': Timestamp.fromDate(eventDate),
+        'eventTime': eventTime.trim(),
+        'description': description.trim(),
+        'contact': contact.trim(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
   }
 
   // Mengubah status laporan milik pengguna menjadi selesai.
@@ -124,32 +181,28 @@ class ReportService {
     final user = requireRegisteredUser();
     final ref = reports.doc(documentId);
 
-    await FirebaseFirestore.instance.runTransaction(
-      (transaction) async {
-        final snapshot = await transaction.get(ref);
+    await FirebaseFirestore.instance.runTransaction((transaction) async {
+      final snapshot = await transaction.get(ref);
 
-        if (!snapshot.exists) {
-          throw StateError('Laporan tidak ditemukan.');
-        }
+      if (!snapshot.exists) {
+        throw StateError('Laporan tidak ditemukan.');
+      }
 
-        final data = snapshot.data()!;
+      final data = snapshot.data()!;
 
-        if (data['userId'] != user.uid) {
-          throw StateError(
-            'Kamu tidak memiliki izin mengubah laporan ini.',
-          );
-        }
+      if (data['userId'] != user.uid) {
+        throw StateError('Kamu tidak memiliki izin mengubah laporan ini.');
+      }
 
-        if (data['status'] != 'aktif') {
-          throw StateError('Laporan sudah selesai.');
-        }
+      if (data['status'] != 'aktif') {
+        throw StateError('Laporan sudah selesai.');
+      }
 
-        transaction.update(ref, {
-          'status': 'selesai',
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-      },
-    );
+      transaction.update(ref, {
+        'status': 'selesai',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
   }
 }
 
