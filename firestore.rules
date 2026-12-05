@@ -1,0 +1,148 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /reports/{reportId} {
+
+      // Memastikan pengguna memiliki akun terdaftar,
+      // bukan pengguna anonim.
+      function isRegisteredUser() {
+        return request.auth != null
+          && request.auth.token.firebase.sign_in_provider
+             != 'anonymous';
+      }
+
+      // Memastikan laporan milik pengguna aktif.
+      function isOwner() {
+        return isRegisteredUser()
+          && resource.data.userId == request.auth.uid;
+      }
+
+      // Semua pengguna yang terautentikasi,
+      // termasuk tamu, boleh melihat laporan.
+      allow read: if request.auth != null;
+
+      // MEMBUAT LAPORAN BARU
+      allow create: if isRegisteredUser()
+        && request.resource.data.keys().hasAll([
+          'reportType',
+          'itemName',
+          'category',
+          'location',
+          'eventDate',
+          'eventTime',
+          'description',
+          'contact',
+          'imageUrl',
+          'status',
+          'userId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'reportType',
+          'itemName',
+          'category',
+          'location',
+          'eventDate',
+          'eventTime',
+          'description',
+          'contact',
+          'imageUrl',
+          'status',
+          'userId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.reportType in [
+          'hilang', 'ditemukan'
+        ]
+        && request.resource.data.category in [
+          'Elektronik',
+          'Dokumen',
+          'Aksesoris',
+          'Perlengkapan',
+          'Lainnya'
+        ]
+        && request.resource.data.status == 'aktif'
+        && request.resource.data.itemName is string
+        && request.resource.data.itemName.size() > 0
+        && request.resource.data.location is string
+        && request.resource.data.location.size() > 0
+        && request.resource.data.description is string
+        && request.resource.data.eventDate is timestamp
+        && request.resource.data.eventTime is string
+        && request.resource.data.contact is string
+        && request.resource.data.imageUrl is string
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      // EDIT INFORMASI LAPORAN
+      // Hanya pemilik laporan aktif yang boleh mengedit.
+      allow update: if isOwner()
+        && resource.data.status == 'aktif'
+        && request.resource.data.status == 'aktif'
+
+        // Identitas pemilik dan data asli tidak boleh diganti.
+        && request.resource.data.userId
+           == resource.data.userId
+        && request.resource.data.createdAt
+           == resource.data.createdAt
+        && request.resource.data.imageUrl
+           == resource.data.imageUrl
+
+        // Field yang diizinkan untuk diedit.
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'reportType',
+            'itemName',
+            'category',
+            'location',
+            'eventDate',
+            'eventTime',
+            'description',
+            'contact',
+            'updatedAt'
+          ])
+
+        // Memastikan isi data tetap valid.
+        && request.resource.data.reportType in [
+          'hilang', 'ditemukan'
+        ]
+        && request.resource.data.category in [
+          'Elektronik',
+          'Dokumen',
+          'Aksesoris',
+          'Perlengkapan',
+          'Lainnya'
+        ]
+        && request.resource.data.itemName is string
+        && request.resource.data.itemName.size() > 0
+        && request.resource.data.location is string
+        && request.resource.data.location.size() > 0
+        && request.resource.data.eventDate is timestamp
+        && request.resource.data.eventTime is string
+        && request.resource.data.description is string
+        && request.resource.data.description.size() > 0
+        && request.resource.data.contact is string
+        && request.resource.data.contact.size() > 0
+        && request.resource.data.updatedAt == request.time;
+
+      // MENGUBAH STATUS AKTIF MENJADI SELESAI
+      allow update: if isOwner()
+        && resource.data.status == 'aktif'
+        && request.resource.data.status == 'selesai'
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'status',
+            'updatedAt'
+          ]);
+
+      // Penghapusan laporan tidak diizinkan.
+      allow delete: if false;
+    }
+  }
+}
