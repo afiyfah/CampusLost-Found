@@ -27,9 +27,10 @@ barang tersebut.
 5. Pembaruan Status Laporan
 
 ## Teknologi
-- Flutter
-- Dart
+- Flutter dan Dart
+- Firebase Authentication (email/kata sandi dan mode tamu)
 - Firebase Cloud Firestore
+- Cloudinary (penyimpanan foto barang)
 - GitHub
 
 ## Arsitektur dan Integrasi Firebase
@@ -126,14 +127,66 @@ Firebase Security Rules dengan ketentuan:
 Aturan keamanan memastikan bahwa setiap pengguna
 hanya dapat mengelola laporan sesuai hak aksesnya.
 
-Aturan keamanan memastikan bahwa setiap pengguna
-hanya dapat mengelola laporan sesuai hak aksesnya.
-
 ## Cara Menjalankan
-1. Clone repository.
-2. Buka folder project.
-3. Jalankan flutter pub get.
-4. Jalankan flutter run.
+
+### Prasyarat
+- Flutter SDK (Dart 3.13 atau lebih baru)
+- Google Chrome atau emulator/perangkat Android
+- Akses ke project Firebase `campus-lost-found`
+
+### Langkah menjalankan
+1. Clone repository:
+   ```
+   git clone https://github.com/afiyfah/CampusLost-Found.git
+   cd CampusLost-Found
+   ```
+2. Unduh dependensi:
+   ```
+   flutter pub get
+   ```
+3. Jalankan aplikasi:
+   ```
+   flutter run -d chrome
+   ```
+   atau `flutter run` untuk perangkat Android.
+
+## Konfigurasi Firebase
+
+Konfigurasi Firebase sudah tersedia di repository melalui
+`lib/firebase_options.dart` (Web dan Android) dan
+`android/app/google-services.json`. Platform iOS, macOS,
+Windows, dan Linux belum dikonfigurasi.
+
+Pastikan pengaturan berikut aktif di Firebase Console:
+1. **Authentication → Sign-in method:** Email/Password dan
+   Anonymous berstatus *Enabled*.
+2. **Firestore Database:** database `(default)` sudah dibuat
+   dan memiliki collection `reports`.
+3. **Firestore → Rules:** Security Rules yang dipublikasikan
+   sesuai ketentuan pada bagian *Pengelolaan Data dan Keamanan*.
+
+### Memakai project Firebase sendiri (opsional)
+1. Buat project baru di Firebase Console.
+2. Jalankan:
+   ```
+   dart pub global activate flutterfire_cli
+   flutterfire configure
+   ```
+   Perintah ini membuat ulang `firebase_options.dart` dan
+   `google-services.json`.
+3. Aktifkan Email/Password dan Anonymous, buat Firestore,
+   lalu salin Security Rules.
+4. Ganti `cloudName` dan `uploadPreset` di
+   `lib/services/cloudinary_service.dart` dengan akun
+   Cloudinary sendiri (upload preset bertipe *unsigned*).
+
+### Catatan keamanan
+- Nilai di `firebase_options.dart` dan `google-services.json`
+  adalah identitas project, bukan kata sandi. Perlindungan data
+  dilakukan oleh Security Rules.
+- File rahasia seperti *service account key* (`.json` dari
+  Project Settings → Service accounts) atau `.env` tidak boleh
+  di-commit ke repository.
 
 ## Collaborators
 <img width="1901" height="916" alt="image" src="https://github.com/user-attachments/assets/22e4fa77-6040-49d3-9fb7-3fb814721ddb" />
