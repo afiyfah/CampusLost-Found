@@ -389,6 +389,30 @@ class DetailPage extends StatelessWidget {
 
           const SizedBox(height: 24),
 
+          // NOMOR KONTAK PELAPOR
+          if (contact.isNotEmpty) ...[
+            Row(
+              children: [
+                const Icon(
+                  Icons.phone_outlined,
+                  color: purple,
+                  size: 20,
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: SelectableText(
+                    'Kontak pelapor: $contact',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+          ],
+
           // TOMBOL WHATSAPP
           ReportContact(
             contact: contact,

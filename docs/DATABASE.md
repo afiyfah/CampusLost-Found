@@ -1,6 +1,8 @@
 # Dokumentasi Database — Campus Lost & Found
 
-Database: **Cloud Firestore** (NoSQL, berbasis dokumen). Autentikasi: **Firebase Authentication (anonim)**.
+Database: **Cloud Firestore** (NoSQL, berbasis dokumen, lokasi `asia-southeast2`).
+Autentikasi: **Firebase Authentication** (email/kata sandi dan mode tamu/anonim).
+Penyimpanan foto: **Cloudinary** (URL foto disimpan di Firestore).
 
 ## 1. Struktur Koleksi
 
@@ -21,30 +23,30 @@ Hanya ada satu koleksi: **`reports`**. Laporan barang hilang dan barang ditemuka
 | `category` | string | Ya | `Elektronik`, `Dokumen`, `Aksesoris`, `Perlengkapan`, `Lainnya` |
 | `location` | string | Ya | Lokasi kejadian |
 | `eventDate` | timestamp | Ya | Tanggal barang hilang / ditemukan |
-| `eventTime` | string | Ya | Jam kejadian (teks) |
+| `eventTime` | string | Ya | Jam kejadian format `HH:mm`, atau `""` jika tidak diisi |
 | `description` | string | Ya | Ciri-ciri / keterangan barang |
 | `contact` | string | Ya | Kontak pelapor (nomor WhatsApp) |
-| `imageUrl` | string | Tidak | Alamat/URL foto; boleh kosong `""` (foto belum diunggah ke Firebase Storage) |
+| `imageUrl` | string | Ya | URL foto dari Cloudinary, atau `""` jika tanpa foto |
 | `status` | string | Ya | `aktif` (default saat dibuat) atau `selesai` |
 | `userId` | string | Ya | UID Firebase Auth pembuat laporan |
-| `createdAt` | timestamp | Ya | `FieldValue.serverTimestamp()` saat dibuat |
-| `updatedAt` | timestamp | Ya | Diperbarui saat dibuat dan saat status berubah |
+| `createdAt` | timestamp | Ya | `FieldValue.serverTimestamp()` saat dibuat, tidak pernah berubah |
+| `updatedAt` | timestamp | Ya | Waktu server saat dibuat, diedit, dan saat status berubah |
 
 ### Contoh dokumen
 
 ```json
 {
   "reportType": "hilang",
-  "itemName": "Dompet Hitam",
-  "category": "Aksesoris",
-  "location": "Perpustakaan Lantai 2",
-  "eventDate": "2026-11-20T00:00:00Z",
-  "eventTime": "14:30",
-  "description": "Dompet kulit hitam berisi KTM dan SIM",
-  "contact": "081234567890",
-  "imageUrl": "",
+  "itemName": "Powerbank",
+  "category": "Elektronik",
+  "location": "Lab gedung b",
+  "eventDate": "<timestamp 5 Desember 2026>",
+  "eventTime": "11:00",
+  "description": "berwarna ungu, merk vivan",
+  "contact": "08xxxxxxxxxx",
+  "imageUrl": "https://res.cloudinary.com/<cloud>/image/upload/...",
   "status": "aktif",
-  "userId": "AbCdEf123UidFirebase",
+  "userId": "<UID akun terdaftar>",
   "createdAt": "<serverTimestamp>",
   "updatedAt": "<serverTimestamp>"
 }
@@ -52,94 +54,82 @@ Hanya ada satu koleksi: **`reports`**. Laporan barang hilang dan barang ditemuka
 
 ## 3. Operasi Data (`ReportService`)
 
-| Method | Operasi Firestore | Dipakai oleh |
-|---|---|---|
-| `watchAll()` | `reports.snapshots()` | Beranda, Pencarian |
-| `watchMine()` | `reports.where('userId', isEqualTo: uid).snapshots()` | Laporan Saya, Profil |
-| `create(...)` | `reports.add({...})` dengan `status: 'aktif'` | Form Lapor |
-| `finish(id)` | `update({status: 'selesai', updatedAt})` | Laporan Saya |
+| Method | Operasi Firestore | Syarat | Dipakai oleh |
+|---|---|---|---|
+| `watchAll()` | `reports.snapshots()` | Sudah login (akun atau tamu) | Beranda, Pencarian |
+| `watchMine()` | `reports.where('userId', isEqualTo: uid).snapshots()` | Sudah login | Laporan Saya, Profil |
+| `create(...)` | `reports.add({...})` dengan `status: 'aktif'` | Akun terdaftar | Form Lapor |
+| `update(...)` | Transaksi: baca dokumen → cek pemilik dan status `aktif` → `update` field laporan + `updatedAt` | Akun terdaftar, pemilik, status aktif | Edit Laporan |
+| `finish(id)` | Transaksi: cek pemilik dan status `aktif` → `update({status: 'selesai', updatedAt})` | Akun terdaftar, pemilik | Laporan Saya |
+
+Fungsi pendukung:
+
+| Fungsi | Kegunaan |
+|---|---|
+| `requireRegisteredUser()` | Menolak pengguna yang belum login atau masuk sebagai tamu sebelum `create`, `update`, dan `finish` |
+| `validateReportData(...)` | Memeriksa jenis laporan, kategori, field wajib tidak kosong, dan format `eventTime` `HH:mm` sebelum data dikirim |
+| `reportText(data, key, fallback)` | Mengambil teks field; mengembalikan `-` jika kosong/tidak ada |
+| `reportDate(value)` | Mengubah `Timestamp` menjadi teks `dd/MM/yyyy` (mis. `05/03/2026`); `-` jika bukan Timestamp |
 
 Filter jenis, status, dan kata kunci pada halaman Pencarian dilakukan **di sisi aplikasi** (client-side) dari hasil `watchAll()`.
-
-### Fungsi bantu (di `report_service.dart`)
-
-| Fungsi | Kegunaan | Hasil |
-|---|---|---|
-| `reportText(data, key, fallback)` | Mengambil teks dari field dokumen | Teks field, atau `-` jika kosong/tidak ada |
-| `reportDate(value)` | Mengubah `Timestamp` menjadi teks tanggal | Format `d/M/yyyy` (mis. `5/3/2026`), atau `-` jika bukan Timestamp |
 
 ## 4. Alur Status Laporan
 
 ```
 (dibuat) ──► aktif ──finish()──► selesai
+               │
+               └─ update() (edit informasi) hanya selama status aktif
 ```
 
-Tidak ada perpindahan balik dari `selesai` ke `aktif` di aplikasi saat ini.
+Tidak ada perpindahan balik dari `selesai` ke `aktif`, dan laporan tidak dapat dihapus dari aplikasi.
 
 ## 5. Autentikasi
 
-Aplikasi memakai **Firebase Authentication** dengan dua cara masuk:
-
-| Cara masuk | Metode Firebase | Keterangan |
+| Cara masuk | Metode Firebase | Hak akses |
 |---|---|---|
-| Email dan kata sandi | `signInWithEmailAndPassword` / `createUserWithEmailAndPassword` | Daftar menyimpan nama lengkap sebagai `displayName` |
-| Lanjutkan sebagai Tamu | `signInAnonymously` | Akun anonim, tanpa nama dan email |
+| Email dan kata sandi | `signInWithEmailAndPassword` / `createUserWithEmailAndPassword` | Membaca, membuat, mengedit, dan menyelesaikan laporan milik sendiri |
+| Lanjutkan sebagai Tamu | `signInAnonymously` | Hanya membaca laporan (menu Lapor dan Laporan Saya disembunyikan) |
 
-**Alur aplikasi:** buka aplikasi → `AuthGate` memeriksa sesi → belum login: halaman Masuk/Daftar; sudah login: dashboard. Login otomatis diingat Firebase, jadi pengguna tidak perlu masuk lagi saat membuka aplikasi berikutnya, sampai menekan **Keluar** di halaman Profil.
+**Alur aplikasi:** buka aplikasi → `AuthGate` memantau `authStateChanges()` → belum login: halaman Masuk/Daftar (`AuthPage`); sudah login: dashboard (`MainNavigation`). Sesi diingat Firebase sampai pengguna menekan **Keluar dari Akun** di halaman Profil.
 
-**Data akun** (disimpan Firebase Authentication, bukan Firestore):
+**Data akun** (disimpan Firebase Authentication, bukan Firestore): `uid` (disalin ke field `userId` setiap laporan), `displayName` (nama lengkap saat Daftar), `email`, dan `isAnonymous`.
 
-| Data | Sumber di aplikasi |
-|---|---|
-| `uid` | ID unik akun; disalin ke field `userId` pada setiap laporan |
-| `displayName` | Nama lengkap saat Daftar |
-| `email` | Email saat Daftar |
-| `isAnonymous` | `true` jika masuk sebagai Tamu |
-
-**Catatan penting**
+**Catatan**
 
 - Syarat awal: di Firebase Console → **Authentication → Sign-in method**, metode **Email/Password** dan **Anonymous** harus berstatus *Enabled*.
 - Kata sandi minimal 6 karakter (aturan Firebase) dan tidak pernah disimpan di Firestore.
-- Laporan terikat pada `uid`. Laporan yang dibuat sebagai Tamu **tidak** ikut pindah ke akun terdaftar, karena `uid`-nya berbeda.
-- Jika data aplikasi dihapus saat masih sebagai Tamu, `uid` berubah dan laporan lama tidak muncul lagi di "Laporan Saya".
-- Data contoh (seed) memakai `userId: "user_demo"`, sehingga hanya muncul di Beranda/Pencarian, tidak di Laporan Saya.
 - Pesan error Firebase diterjemahkan ke bahasa Indonesia oleh `authErrorMessage()` di `auth_service.dart`.
+- Data contoh (seed) memakai `userId: "user_demo"`, sehingga hanya muncul di Beranda/Pencarian, tidak di Laporan Saya.
 
 ## 6. Indeks
 
-Query yang dipakai hanya satu filter kesetaraan (`userId ==`) tanpa `orderBy`, sehingga **tidak memerlukan composite index**. Jika nanti ditambah `orderBy('createdAt')` pada `watchMine()`, Firestore akan meminta composite index (`userId` ASC + `createdAt` DESC); ikuti tautan pembuatan indeks yang muncul di log error.
+Query yang dipakai hanya satu filter kesetaraan (`userId ==`) tanpa `orderBy`, sehingga **tidak memerlukan composite index**. Jika nanti ditambah `orderBy('createdAt')` pada `watchMine()`, Firestore akan meminta composite index (`userId` ASC + `createdAt` DESC).
 
-## 7. Usulan Firestore Security Rules
+## 7. Security Rules yang Aktif
 
-Rules ini **usulan** — periksa dulu rules yang aktif di Firebase Console sebelum mengganti, dan uji di tab *Rules Playground*.
+Rules aktif dipublikasikan di Firebase Console pada **23 November 2026**. Salinan lengkapnya disimpan di file `firestore.rules` pada root repository.
 
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /reports/{reportId} {
-      allow read: if request.auth != null;
+| Operasi | Siapa yang diizinkan | Pemeriksaan utama |
+|---|---|---|
+| `read` | Semua pengguna yang login, termasuk tamu | `request.auth != null` |
+| `create` | Akun terdaftar (bukan anonim) | Field lengkap dan tidak ada field tambahan; `userId` = UID pengirim; `reportType` dan `category` sesuai pilihan; `status` = `aktif`; tipe data sesuai; `createdAt` dan `updatedAt` = waktu server |
+| `update` (edit) | Pemilik laporan berstatus `aktif` | `userId`, `createdAt`, `imageUrl` tidak boleh berubah; hanya field informasi + `updatedAt` yang boleh diubah; isi tetap valid |
+| `update` (selesai) | Pemilik laporan berstatus `aktif` | Status menjadi `selesai`; hanya `status` dan `updatedAt` yang berubah |
+| `delete` | Tidak ada | `allow delete: if false` |
 
-      allow create: if request.auth != null
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.reportType in ['hilang', 'ditemukan']
-        && request.resource.data.status == 'aktif';
+### Hasil uji Rules Playground (5 Desember 2026)
 
-      // Hanya pemilik yang boleh mengubah, dan hanya status/updatedAt
-      allow update: if request.auth != null
-        && resource.data.userId == request.auth.uid
-        && request.resource.data.diff(resource.data)
-             .affectedKeys().hasOnly(['status', 'updatedAt']);
-
-      allow delete: if false;
-    }
-  }
-}
-```
+| Simulasi | Kondisi | Hasil |
+|---|---|---|
+| `get` | Belum login | Ditolak |
+| `create` | Belum login | Ditolak |
+| `create` | Tamu (provider `anonymous`) | Ditolak |
+| `delete` | Pemilik laporan (provider `password`) | Ditolak |
 
 ## 8. Catatan & Keterbatasan
 
-- `contact` (nomor WhatsApp) tersimpan sebagai teks biasa dan terbaca oleh semua pengguna yang login; ini disengaja agar penemu/pemilik bisa saling menghubungi.
-- `imageUrl` hanya menyimpan teks alamat foto; Firebase Storage belum dipakai.
-- Tombol "Hubungi Pelapor" di halaman Detail memakai nilai field `contact` untuk membuka WhatsApp (paket `url_launcher`). Nomor yang salah format akan membuat WhatsApp gagal terbuka.
+- `contact` (nomor WhatsApp) terbaca oleh semua pengguna yang login, termasuk tamu; ini disengaja agar penemu/pemilik bisa saling menghubungi.
+- Format nomor `contact` dan format `eventTime` belum diperiksa oleh Security Rules (hanya tipe `string`). Pada `create`, rules juga belum memeriksa `description` dan `contact` tidak kosong; pemeriksaan tersebut saat ini dilakukan oleh validasi aplikasi.
+- Nomor kontak yang tidak valid baru diketahui saat tombol **Hubungi via WhatsApp** ditekan (aplikasi menampilkan pesan "Nomor WhatsApp tidak tersedia atau tidak valid").
+- Foto disimpan di Cloudinary, bukan Firebase Storage.
 - Pencarian client-side mengunduh semua dokumen `reports`; untuk data besar perlu paginasi atau query terindeks.
