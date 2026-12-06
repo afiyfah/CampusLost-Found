@@ -1,97 +1,151 @@
-# Pengujian Data — Campus Lost & Found
+# Pengujian Aplikasi — Campus Lost & Found
 
-Dokumen ini berisi dua jenis pengujian:
+**Minggu ke-4 · Difa · 6 Desember 2026**
 
-- **A. Pengujian otomatis** — komputer yang mengecek fungsi pengolah data.
-- **B. Pengujian manual** — kita mencoba aplikasi lalu mencocokkan datanya dengan Firebase.
+Pengujian dilakukan pada versi `42da2b1` melalui Chrome dan terminal VS Code. Bukti gambar terutama mencakup pencarian dan filter.
 
-## A. Pengujian Otomatis
+## A. Tujuan dan cara menjalankan
 
-File: `test/report_helpers_test.dart`. Cara menjalankan: buka terminal di folder proyek, ketik `flutter test`.
+Memeriksa pencarian nama/lokasi, filter kategori/jenis/status, detail hasil pencarian, regression testing, serta dokumentasi bug. Gunakan akun terdaftar dan data percobaan untuk operasi tulis. Tamu hanya mengakses Beranda, Pencarian, dan Profil. Jangan mengubah laporan pengguna lain untuk pengujian.
 
-**Hasil: seluruh tes lulus (`All tests passed!`).** Ada dua file tes: `report_helpers_test.dart` (data laporan dan ringkasan profil) dan `auth_helpers_test.dart` (validasi form login/daftar dan pesan error).
+```powershell
+flutter pub get
+flutter analyze
+flutter test
+flutter run -d chrome
+```
 
-| No | Yang diuji | Hasil yang diharapkan |
-|---|---|---|
-| 1 | `reportText`, field ada | Mengembalikan teks field |
-| 2 | `reportText`, field tidak ada | Mengembalikan `-` |
-| 3 | `reportText`, field `null` | Mengembalikan `-` |
-| 4 | `reportText`, field kosong dengan fallback `x` | Mengembalikan `x` |
-| 5 | `reportText`, field berisi angka | Angka diubah menjadi teks |
-| 6 | `reportDate`, diberi Timestamp 5 Maret 2026 | `5/3/2026` |
-| 7 | `reportDate`, bukan Timestamp | `-` |
-| 8 | `ProfileStats`, data kosong | Semua hitungan 0 |
-| 9 | `ProfileStats`, data campuran | Jumlah hilang/ditemukan/aktif/selesai benar |
-| 10 | `ProfileStats`, tanpa field status | Dihitung sebagai aktif |
+## B. Pengujian pencarian dan filter
 
-Tes tambahan di `auth_helpers_test.dart`:
+`lib/pages/search_page.dart` baris 46 menormalkan kata kunci dengan `toLowerCase().trim()`. Baris 183–207 menyaring nama/lokasi dan tiga filter secara bersamaan; baris 216–231 menampilkan jumlah, pesan kosong dan `ReportCard`.
 
-| No | Yang diuji | Hasil yang diharapkan |
-|---|---|---|
-| 11 | `validateName` | Nama kosong ditolak, terisi diterima |
-| 12 | `validateEmail` | Kosong atau format salah ditolak (`nabila`, `nabila@`, `nabila@mail`); format benar diterima |
-| 13 | `validateNewPassword` | Kosong dan kurang dari 6 karakter ditolak; 6 karakter diterima |
-| 14 | `validateConfirmPassword` | Kosong atau tidak sama ditolak; sama diterima |
-| 15 | `authErrorMessage` | Kode error Firebase menjadi pesan bahasa Indonesia |
+| ID | Skenario | Hasil aktual / pemeriksaan | Status / bukti |
+| --- | --- | --- | --- |
+| PC-01 | Nama sebagian: powe | Powerbank tampil (1 hasil). | Berhasil; Gambar 2 |
+| PC-02 | Nama lengkap / huruf kapital | powerbank dan POWERBANK: masing-masing 1 hasil. | Berhasil; Gambar 8–9 |
+| PC-03 | Kata kunci tanpa kecocokan | xyz123: 0 hasil; pesan tidak ada barang yang sesuai. | Berhasil; Gambar 10 |
+| PC-04 | Kategori Elektronik | 6 hasil kategori Elektronik. | Berhasil; Gambar 11 |
+| PC-05 | Jenis Hilang / Ditemukan | Elektronik: 4 Hilang dan 2 Ditemukan. | Berhasil; Gambar 12–13 |
+| PC-06 | Status Aktif / Selesai | Filter Aktif dan Selesai berfungsi. Status terlihat pada kartu. | Berhasil; Gambar 11–13 (tampilan status) |
+| PC-07 | Kombinasi kategori dan jenis | Elektronik–Hilang: 4; Elektronik–Ditemukan: 2. | Berhasil; Gambar 12–13 |
+| PC-08 | Klik hasil pencarian umum | Detail Charger Laptop sesuai kartu. | Berhasil; Gambar 13–14 |
 
-## B. Pengujian Manual
+Bukti pencarian: Gambar 2 dan 7–14. Gambar 11–13 menunjukkan tampilan status pada kartu; hasil pengujian dropdown dicatat dari pengujian manual Difa.
 
-### Persiapan
+## C. Skenario tambahan (telaah statis)
 
-1. Buka folder proyek di VS Code, lalu jalankan `git pull` agar kode paling baru.
-2. Jalankan aplikasi dengan `flutter run` (pilih emulator atau HP, atau Chrome).
-3. Di browser, buka **Firebase Console → Firestore Database → koleksi `reports`**. Biarkan terbuka di samping aplikasi untuk mencocokkan data.
+Selain PC-13 yang didukung screenshot, skenario di bawah merupakan telaah statis atau uji lanjutan, bukan hasil pengujian UI baru.
 
-Menu bawah aplikasi: **Beranda, Pencarian, Lapor, Laporan Saya, Profil**.
+| ID | Skenario | Perilaku / hasil diharapkan | Status |
+| --- | --- | --- | --- |
+| PC-09 | Spasi awal/akhir | trim() menghapus spasi luar. | Pemeriksaan kode |
+| PC-10 | Karakter khusus @#$ | contains() membandingkan teks literal, bukan regex. | Pemeriksaan kode |
+| PC-11 | Powerbank + kategori Dokumen | Kondisi AND mengeluarkan laporan yang tidak cocok. | Pemeriksaan kode |
+| PC-12 | Hapus kata kunci | contains('') cocok; filter lain tetap berlaku. | Pemeriksaan kode |
+| PC-13 | Semua filter + kata kunci kosong | 19 laporan tampil tanpa kata kunci/filter. | Berhasil; Gambar 7 |
+| PC-14 | Pencarian sebagai tamu | Menu Pencarian tersedia bagi tamu; akses baca untuk pengguna login. | Pemeriksaan kode |
+| PC-15 | Kembali dari Detail Barang | Navigator.push membuka rute di atas Pencarian; keadaan diharapkan bertahan. | Belum diuji khusus |
+| PC-16 | Ukuran layar HP | Kontrol dan kartu tetap dapat digunakan. | Belum diuji khusus |
 
-### Tabel pengujian
+## D. Regression testing
 
-Isi kolom *Hasil aktual* dengan apa yang benar-benar terjadi, dan kolom *Status* dengan **Lulus** atau **Gagal**.
+Pengujian ulang dilakukan untuk memastikan fitur aplikasi tetap berjalan setelah pembaruan kode. Berikut hasil pengujian manual yang dilaporkan Difa.
 
-| ID | Yang diuji | Langkah | Hasil yang diharapkan | Hasil aktual | Status |
-|---|---|---|---|---|---|
-| D-01 | Masuk sebagai tamu | Di halaman Masuk tekan **Lanjutkan sebagai Tamu**, lalu klik menu **Profil** | Tertulis "Tamu" dan "Mode tamu (anonim)", ID akun terisi | | |
-| D-02 | Salin ID sesi | Di Profil, tekan ikon salin | Muncul pesan "ID sesi disalin" | | |
-| D-03 | Buat laporan hilang | Menu **Lapor** → Jenis: Hilang → isi semua kolom → kirim | Muncul notifikasi berhasil; di Firestore ada dokumen baru dengan `reportType = hilang`, `status = aktif`, `userId` sama dengan ID di Profil | | |
-| D-04 | Buat laporan ditemukan | Sama seperti D-03, pilih Ditemukan | Dokumen baru dengan `reportType = ditemukan` | | |
-| D-05 | Kolom wajib kosong | Menu **Lapor**, kosongkan Nama Barang, tekan kirim | Muncul pesan kolom wajib diisi, tidak ada dokumen baru di Firestore | | |
-| D-06 | Waktu otomatis | Lihat dokumen hasil D-03 di Firestore | `createdAt` dan `updatedAt` terisi tanggal dan jam | | |
-| D-07 | Laporan Saya | Menu **Laporan Saya** | Laporan D-03 dan D-04 muncul; data contoh milik `user_demo` tidak muncul | | |
-| D-08 | Filter di Laporan Saya | Tekan **Hilang**, lalu **Ditemukan**, lalu **Semua** | Daftar menyesuaikan jenis laporan | | |
-| D-09 | Selesaikan laporan | Di Laporan Saya, tekan tombol selesai pada laporan aktif → **Ya, selesai** | `status` di Firestore berubah jadi `selesai` dan `updatedAt` ikut berubah | | |
-| D-10 | Ringkasan Profil | Menu **Profil** | Angka total, hilang, ditemukan, aktif, selesai sama dengan isi Laporan Saya | | |
-| D-11 | Real-time | Ubah `status` salah satu dokumen langsung di Firestore (`aktif` ↔ `selesai`) | Angka di Profil berubah tanpa menutup aplikasi | | |
-| D-12 | Beranda dan Pencarian | Menu **Beranda**, lalu **Pencarian**, cari nama barang yang dibuat di D-03 | Laporan baru tampil; filter jenis dan status bekerja | | |
-| D-13 | Detail dan WhatsApp | Buka satu laporan → tekan **Hubungi Pelapor** | WhatsApp terbuka ke nomor di kolom kontak (jika WhatsApp terpasang) | | |
-| D-14 | Tanpa foto | Buat laporan tanpa foto | Laporan tetap tersimpan, kartu tampil dengan gambar pengganti, tidak error | | |
-| D-15 | Sesi baru | Hapus data aplikasi (atau pakai perangkat lain), buka lagi | ID sesi di Profil berbeda; Laporan Saya kosong; laporan lama tetap ada di Beranda | | |
+| ID | Fitur | Hasil yang diharapkan | Status / bukti |
+| --- | --- | --- | --- |
+| RT-01 | Login, registrasi | Autentikasi berhasil. | Berhasil |
+| RT-02 | Mode tamu, logout | Hak akses sesuai; keluar ke halaman Masuk. | Berhasil |
+| RT-03 | Beranda | Daftar barang hilang dan ditemukan tampil. | Berhasil; Gambar 1 |
+| RT-04 | Detail dari Beranda | Detail kartu yang dipilih terbuka. | Berhasil pada versi awal |
+| RT-05 | Pencarian dan filter | Hasil sesuai kata kunci dan filter. | Berhasil; Gambar 7–13 |
+| RT-06 | Detail dari Pencarian | Dokumen yang dipilih diteruskan ke detail. | Berhasil; Gambar 13–14 |
+| RT-07 | Lapor hilang / ditemukan | Laporan baru tersimpan. | Berhasil |
+| RT-08 | Unggah foto | Foto laporan tampil. | Berhasil |
+| RT-09 | Laporan Saya dan edit | Laporan sendiri tampil; edit tersimpan. | Berhasil |
+| RT-10 | Selesaikan laporan | Status berubah menjadi selesai. | Berhasil |
+| RT-11 | Kontak WhatsApp | Tautan terbuka untuk nomor valid. | Berhasil |
+| RT-12 | Profil | Informasi akun dan ringkasan tampil. | Berhasil |
 
-> Catatan: kalau ada skenario yang tidak bisa dicoba karena fiturnya belum ada di aplikasi, tulis **"Fitur belum ada"** di kolom *Hasil aktual*.
+Untuk uji negatif lanjutan: form autentikasi kosong, email salah, sandi salah, email terdaftar, laporan tanpa nama/kontak/deskripsi, waktu tidak valid, edit laporan selesai atau milik orang lain, dan nomor WhatsApp tidak valid. Catat keluaran aktual sebelum memberi status lulus. Akun tamu tidak boleh membuat laporan; jangan menguji dengan mengubah data produksi secara langsung.
 
-### Tabel pengujian login
+## E. Automated testing dan static analysis
 
-Sebelum mulai, pastikan di Firebase Console → **Authentication → Sign-in method**, metode **Email/Password** dan **Anonymous** sudah *Enabled*.
 
-| ID | Yang diuji | Langkah | Hasil yang diharapkan | Hasil aktual | Status |
-|---|---|---|---|---|---|
-| L-01 | Halaman awal | Buka aplikasi dalam keadaan belum login | Muncul halaman **Masuk**, bukan dashboard | | |
-| L-02 | Form Masuk kosong | Tekan **Masuk** tanpa mengisi apa pun | Muncul pesan "Email wajib diisi" dan "Kata sandi wajib diisi" | | |
-| L-03 | Email salah format | Isi email `nabila`, tekan **Masuk** | Muncul "Format email tidak valid" | | |
-| L-04 | Pindah ke Daftar | Tekan **Belum punya akun? Daftar** | Tampil form Daftar Akun dengan 4 kolom | | |
-| L-05 | Validasi Daftar | Isi kata sandi `12345` (5 karakter), tekan **Daftar** | Muncul "Kata sandi minimal 6 karakter" | | |
-| L-06 | Konfirmasi beda | Isi kata sandi dan konfirmasi yang berbeda | Muncul "Konfirmasi kata sandi tidak sama" | | |
-| L-07 | Daftar berhasil | Isi semua kolom dengan benar, tekan **Daftar** | Langsung masuk ke dashboard; di Firebase Authentication muncul pengguna baru dengan email tersebut | | |
-| L-08 | Isi Profil | Buka menu **Profil** setelah L-07 | Tampil nama lengkap, email, label "Akun terdaftar", dan tombol **Keluar** | | |
-| L-09 | Keluar | Di Profil tekan **Keluar** → **Ya, keluar** | Kembali ke halaman Masuk | | |
-| L-10 | Masuk berhasil | Masuk dengan email dan sandi dari L-07 | Masuk ke dashboard; Profil menampilkan data yang sama | | |
-| L-11 | Sandi salah | Masuk dengan email benar, sandi salah | Muncul "Email atau kata sandi salah." | | |
-| L-12 | Email sudah terdaftar | Daftar lagi memakai email dari L-07 | Muncul "Email sudah terdaftar. Silakan masuk." | | |
-| L-13 | Sesi diingat | Tutup aplikasi lalu buka lagi (tanpa Keluar) | Langsung ke dashboard, tidak diminta masuk lagi | | |
-| L-14 | Masuk sebagai tamu | Dari halaman Masuk tekan **Lanjutkan sebagai Tamu** | Masuk dashboard; Profil tertulis "Tamu" dan ada tombol **Masuk / Daftar Akun** | | |
-| L-15 | Tamu ke akun | Sebagai tamu, tekan **Masuk / Daftar Akun** di Profil | Kembali ke halaman Masuk | | |
-| L-16 | Laporan terkait akun | Buat laporan saat login sebagai akun L-07 | Field `userId` di Firestore sama dengan ID akun di Profil; laporan muncul di Laporan Saya | | |
+| File | Jumlah tes | Cakupan |
+| --- | --- | --- |
+| auth_helpers_test.dart | 16 | Validasi nama, email, kata sandi, konfirmasi, pesan error. |
+| report_helpers_test.dart | 10 | Teks, tanggal dd/MM/yyyy, statistik profil. |
+| report_validation_test.dart | 9 | Validasi data laporan, kategori, jenis, isian wajib, waktu. |
+| widget_test.dart | 3 | Pembacaan nama dan fallback field/tanggal; berupa unit test. |
+| Total | 38 | Seluruh tes lulus menurut terminal Difa. |
 
-### Setelah pengujian
 
-- Hapus dokumen uji dari Firestore agar data demo tetap bersih.
-- Jika ada yang **Gagal**, catat langkah yang dilakukan dan pesan error-nya, lalu sampaikan ke anggota tim yang mengerjakan fitur itu.
+| Perintah | Keluaran Difa |
+| --- | --- |
+| flutter pub get | Got dependencies! (5 package mempunyai versi baru di luar constraint) |
+| flutter analyze | No issues found! (ran in 14.5s) |
+| flutter test | 00:13 +38: All tests passed! |
+
+Bukti: [kutipan keluaran terminal](bukti-minggu4/07-terminal.txt). Jumlah tes juga cocok dengan deklarasi tes dalam empat file arsip terbaru. Tidak ada tes otomatis khusus UI pencarian pada arsip tersebut. 
+
+## F. Temuan dan daftar bug
+
+| ID | Temuan | Tindakan | Status |
+| --- | --- | --- | --- |
+| T-01 | Navigasi Beranda versi awal gagal. | Perbaikan lokal; main memakai ReportCard. | Diperbaiki |
+| T-02 | Pencarian kata kunci berfungsi. | Uji sebagian, lengkap, kapital dan tanpa hasil. | Berhasil; Gambar 2, 8–10 |
+| T-03 | Filter kategori/jenis dan detail pencarian berjalan. | Uji filter dan buka Charger Laptop. | Berhasil; Gambar 11–14 |
+| T-04 | PENGUJIAN.md masih mencatat dua file tes dan tanggal tanpa nol. | Perbarui empat file tes, 38 tes, format dd/MM/yyyy. | Diperbarui dalam paket |
+| T-05 | Petunjuk manual lama kurang menegaskan batasan tamu. | Pisahkan pengujian akun terdaftar dan tamu. | Diperbarui dalam paket |
+| T-06 | Belum ada automated test khusus SearchPage. | Catat cakupan dan skenario lanjutan; tanpa mengubah kode yang stabil. | Keterbatasan pengujian |
+| T-07 | Merge conflict pada home_page.dart. | Pertahankan main; merge commit 42da2b1. | Diselesaikan |
+
+
+| ID bug | Deskripsi | Prioritas | Status |
+| --- | --- | --- | --- |
+| BUG-001 | Kartu Beranda tidak membuka halaman Detail Barang pada versi awal. | Tinggi | Diperbaiki; versi terbaru menggunakan ReportCard. |
+
+Merge conflict dan kekurangan dokumentasi bukan bug fungsional aplikasi.
+
+## G. Riwayat GitHub
+
+Repository: https://github.com/afiyfah/CampusLost-Found
+
+- `9322ad6`: fix(home): mengaktifkan navigasi detail barang dari beranda
+- `42da2b1`: merge: sinkronisasi main dan penyelesaian konflik navigasi beranda
+- PR #1: https://github.com/afiyfah/CampusLost-Found/pull/1 — dibuat dan branch telah dipush; status akhir belum diverifikasi.
+
+## H. Checklist SPADA
+
+| No. | Kelengkapan | Status |
+| --- | --- | --- |
+| 1 | Kode terbaru di ZIP | Tersedia; HEAD 42da2b1 |
+| 2 | Laporan progres Difa | Selesai disusun |
+| 3 | Tabel hasil pengujian dan bug | Selesai disusun |
+| 4 | Bukti screenshot asli dan terminal | 14 screenshot asli dan kutipan terminal tersedia |
+| 5 | docs/PENGUJIAN.md versi revisi | Selesai disusun; perlu salin ke repository |
+| 6 | Commit/push perbaikan kode | Berhasil, 9322ad6 dan 42da2b1 |
+| 7 | Commit/push dokumentasi | Belum dijalankan pada repository |
+| 8 | Status akhir PR #1 | Belum diverifikasi setelah push terakhir |
+| 9 | Ketentuan nama, format, dan unggahan SPADA | Cek instruksi dosen; belum diunggah |
+
+## I. Bukti dokumentasi
+
+1. [Beranda versi awal; daftar laporan umum.](bukti-minggu4/01-beranda-awal.png)
+2. [Pencarian “powe” menghasilkan satu Powerbank.](bukti-minggu4/02-pencarian-powe.png)
+3. [Detail Pulpen Ungu dari Laporan Saya; bukan bukti alur pencarian.](bukti-minggu4/03-detail-laporan-saya.png)
+4. [Pull Request #1 sebelum penyelesaian konflik.](bukti-minggu4/04-pull-request.png)
+5. [Merge conflict pada GitHub sebelum penyelesaian.](bukti-minggu4/05-konflik-github.png)
+6. [Merge conflict pada VS Code sebelum penyelesaian.](bukti-minggu4/06-konflik-vscode.png)
+Bukti T1. [Kutipan keluaran terminal](bukti-minggu4/07-terminal.txt) (teks, bukan screenshot).
+
+- Gambar 7: [Halaman Pencarian & Filter tanpa kata kunci; 19 laporan tampil.](bukti-minggu4/08-pencarian-awal.png)
+- Gambar 8: [Kata kunci “powerbank” menghasilkan satu laporan Powerbank.](bukti-minggu4/09-pencarian-nama.png)
+- Gambar 9: [Kata kunci “POWERBANK” menghasilkan satu laporan yang sama.](bukti-minggu4/10-pencarian-kapital.png)
+- Gambar 10: [Kata kunci “xyz123” menghasilkan 0 laporan dan pesan “Tidak ada barang yang sesuai.”](bukti-minggu4/11-pencarian-kosong.png)
+- Gambar 11: [Filter Elektronik menampilkan 6 laporan; badge aktif dan selesai terlihat.](bukti-minggu4/12-filter-elektronik.png)
+- Gambar 12: [Kombinasi Elektronik dan Hilang menghasilkan 4 laporan.](bukti-minggu4/13-filter-hilang.png)
+- Gambar 13: [Kombinasi Elektronik dan Ditemukan menghasilkan 2 laporan.](bukti-minggu4/14-filter-ditemukan.png)
+- Gambar 14: [Detail Charger Laptop dari hasil pencarian: Elektronik, Ditemukan, Aktif, Perpustakaan JPTK, 22/11/2026.](bukti-minggu4/15-detail-pencarian.png)
+
+Gambar 7–14 berasal dari pengujian terbaru. Screenshot filter status menampilkan keterangan status pada kartu; hasil dropdown berdasarkan pengujian manual. Status akhir PR masih perlu diperiksa.
