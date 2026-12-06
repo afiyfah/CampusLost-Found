@@ -1,0 +1,9 @@
+Kutipan keluaran terminal Difa, 6 Desember 2026 (bukan eksekusi ulang).
+[fix/difa-home-detail 9322ad6] fix(home): mengaktifkan navigasi detail barang dari beranda
+1 file changed, 151 insertions(+), 126 deletions(-)
+[fix/difa-home-detail 42da2b1] merge: sinkronisasi main dan penyelesaian konflik navigasi beranda
+Got dependencies!
+5 packages have newer versions incompatible with dependency constraints.
+No issues found! (ran in 14.5s)
+00:13 +38: All tests passed!
+9322ad6..42da2b1  fix/difa-home-detail -> fix/difa-home-detail
