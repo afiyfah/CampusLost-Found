@@ -1,12 +1,13 @@
-
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../services/cloudinary_service.dart';
 import '../services/report_service.dart';
+import '../utils/report_validators.dart';
 import '../widgets/report_card.dart';
 
 class ReportPage extends StatefulWidget {
@@ -35,15 +36,14 @@ class _ReportPageState extends State<ReportPage> {
 
   DateTime date = DateTime.now();
   bool saving = false;
+  bool uploadingPhoto = false;
   bool pickingImage = false;
 
-  static const categories = [
-    'Elektronik',
-    'Dokumen',
-    'Aksesoris',
-    'Perlengkapan',
-    'Lainnya',
-  ];
+  // Pesan error baru dimunculkan setelah pengguna pertama kali menekan
+  // tombol kirim, lalu diperbarui otomatis saat pengguna mengetik.
+  bool showValidation = false;
+
+  static const categories = reportCategories;
 
   @override
   void dispose() {
@@ -53,6 +53,18 @@ class _ReportPageState extends State<ReportPage> {
     contact.dispose();
     time.dispose();
     super.dispose();
+  }
+
+  void _showMessage(String message, {Color? color, int seconds = 4}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: color,
+        duration: Duration(seconds: seconds),
+      ),
+    );
   }
 
   // Memilih foto dari galeri
@@ -74,16 +86,13 @@ class _ReportPageState extends State<ReportPage> {
 
       final Uint8List bytes = await image.readAsBytes();
 
-      if (bytes.length > 5 * 1024 * 1024) {
-        if (!mounted) return;
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Ukuran foto maksimal 5 MB.',
-            ),
-          ),
-        );
+      // Format dan ukuran dicek saat memilih, bukan baru saat mengirim.
+      final photoError = validatePhoto(
+        fileName: image.name,
+        sizeInBytes: bytes.length,
+      );
+      if (photoError != null) {
+        _showMessage(photoError);
         return;
       }
 
@@ -94,15 +103,8 @@ class _ReportPageState extends State<ReportPage> {
         selectedImageName = image.name;
       });
     } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Gagal memilih foto: $e',
-          ),
-        ),
-      );
+      debugPrint('Gagal memilih foto: $e');
+      _showMessage('Foto tidak dapat dipilih. Silakan coba lagi.');
     } finally {
       if (mounted) {
         setState(() {
@@ -112,12 +114,13 @@ class _ReportPageState extends State<ReportPage> {
     }
   }
 
-  // Menghapus foto yang dipilih
+  // Menghapus foto yang dipilih (sebelum laporan dikirim)
   void removeImage() {
     setState(() {
       selectedImageBytes = null;
       selectedImageName = null;
     });
+    _showMessage('Foto dihapus dari laporan.', seconds: 2);
   }
 
   // Memilih tanggal kejadian
@@ -136,22 +139,42 @@ class _ReportPageState extends State<ReportPage> {
     }
   }
 
-  // Menyamakan format nomor dengan validasi di ReportContact.
-  String _normalizeWhatsAppNumber(String phone) {
-    String number = phone.replaceAll(RegExp(r'[^0-9]'), '');
+  // Memilih waktu kejadian dengan jam 24 jam (hasil: HH:mm)
+  Future<void> selectTime() async {
+    final selected = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.now(),
+      builder: (context, child) {
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            alwaysUse24HourFormat: true,
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
+    );
 
-    if (number.startsWith('0')) {
-      number = '62${number.substring(1)}';
-    } else if (number.startsWith('8')) {
-      number = '62$number';
+    if (selected != null) {
+      setState(() {
+        time.text =
+            '${twoDigits(selected.hour)}:${twoDigits(selected.minute)}';
+      });
     }
-
-    return number;
   }
 
   // Menyimpan laporan ke Firestore
   Future<void> saveReport() async {
     if (!(formKey.currentState?.validate() ?? false)) {
+      setState(() {
+        showValidation = true;
+      });
+      _showMessage('Periksa kembali kolom yang bertanda merah.');
+      return;
+    }
+
+    final dateError = validateEventDate(date);
+    if (dateError != null) {
+      _showMessage(dateError);
       return;
     }
 
@@ -166,8 +189,14 @@ class _ReportPageState extends State<ReportPage> {
 
       if (imageBytes != null) {
         if (imageName == null || imageName.isEmpty) {
-          throw Exception('Nama file foto tidak tersedia.');
+          throw const PhotoUploadException(
+            'Nama file foto tidak tersedia. Pilih ulang foto.',
+          );
         }
+
+        setState(() {
+          uploadingPhoto = true;
+        });
 
         imageUrl = await CloudinaryService.uploadImage(
           imageBytes: imageBytes,
@@ -177,25 +206,21 @@ class _ReportPageState extends State<ReportPage> {
 
       await ReportService.create(
         reportType: type,
-        itemName: name.text,
+        itemName: name.text.trim(),
         category: category,
-        location: location.text,
+        location: location.text.trim(),
         eventDate: date,
         eventTime: time.text.trim(),
-        description: description.text,
+        description: description.text.trim(),
         contact: contact.text.trim(),
         imageUrl: imageUrl,
       );
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Laporan berhasil disimpan.',
-          ),
-          backgroundColor: Colors.green,
-        ),
+      _showMessage(
+        'Laporan berhasil disimpan.',
+        color: Colors.green,
       );
 
       // Mengosongkan formulir setelah berhasil
@@ -204,40 +229,36 @@ class _ReportPageState extends State<ReportPage> {
       description.clear();
       time.clear();
       contact.clear();
+      formKey.currentState?.reset();
 
       setState(() {
         date = DateTime.now();
         selectedImageBytes = null;
         selectedImageName = null;
+        showValidation = false;
       });
+    } on PhotoUploadException catch (e) {
+      _showMessage('${e.message} Laporan belum dikirim.', seconds: 5);
     } on FirebaseException catch (e) {
-      if (!mounted) return;
-
       final message = e.code == 'permission-denied'
           ? 'Kamu belum punya izin untuk menyimpan laporan. '
               'Silakan masuk dengan akun terlebih dahulu.'
           : 'Gagal menyimpan laporan: '
               '${e.message ?? e.code}';
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-        ),
-      );
+      _showMessage(message, seconds: 5);
     } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Gagal menyimpan laporan: $e',
-          ),
-        ),
+      debugPrint('Gagal menyimpan laporan: $e');
+      _showMessage(
+        'Gagal menyimpan laporan. '
+        'Periksa koneksi internet lalu coba lagi.',
+        seconds: 5,
       );
     } finally {
       if (mounted) {
         setState(() {
           saving = false;
+          uploadingPhoto = false;
         });
       }
     }
@@ -258,6 +279,9 @@ class _ReportPageState extends State<ReportPage> {
       ),
       body: Form(
         key: formKey,
+        autovalidateMode: showValidation
+            ? AutovalidateMode.onUserInteraction
+            : AutovalidateMode.disabled,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -289,7 +313,8 @@ class _ReportPageState extends State<ReportPage> {
                       ),
                       const SizedBox(height: 5),
                       const Text(
-                        'Isi data dengan jelas dan benar',
+                        'Isi data dengan jelas dan benar. '
+                        'Kolom bertanda * wajib diisi.',
                         style: TextStyle(
                           color: Colors.black54,
                         ),
@@ -339,28 +364,27 @@ class _ReportPageState extends State<ReportPage> {
             const SizedBox(height: 16),
 
             // NAMA BARANG
-            const _FieldLabel('Nama Barang'),
+            const _FieldLabel('Nama Barang', isRequired: true),
 
             TextFormField(
               controller: name,
+              textInputAction: TextInputAction.next,
+              textCapitalization: TextCapitalization.words,
+              inputFormatters: [
+                LengthLimitingTextInputFormatter(80),
+              ],
               decoration: const InputDecoration(
                 hintText: 'Contoh: Tumbler hitam',
                 prefixIcon:
                     Icon(Icons.inventory_2_outlined),
               ),
-              validator: (value) {
-                if (value == null ||
-                    value.trim().isEmpty) {
-                  return 'Nama barang wajib diisi';
-                }
-                return null;
-              },
+              validator: validateItemName,
             ),
 
             const SizedBox(height: 16),
 
             // KATEGORI
-            const _FieldLabel('Kategori'),
+            const _FieldLabel('Kategori', isRequired: true),
 
             DropdownButtonFormField<String>(
               initialValue: category,
@@ -374,6 +398,7 @@ class _ReportPageState extends State<ReportPage> {
                   child: Text(item),
                 );
               }).toList(),
+              validator: validateCategory,
               onChanged: (value) {
                 setState(() {
                   category = value ?? 'Perlengkapan';
@@ -388,22 +413,22 @@ class _ReportPageState extends State<ReportPage> {
               lost
                   ? 'Lokasi Kehilangan'
                   : 'Lokasi Penemuan',
+              isRequired: true,
             ),
 
             TextFormField(
               controller: location,
+              textInputAction: TextInputAction.next,
+              textCapitalization: TextCapitalization.words,
+              inputFormatters: [
+                LengthLimitingTextInputFormatter(80),
+              ],
               decoration: const InputDecoration(
                 hintText: 'Contoh: Perpustakaan JPTK',
                 prefixIcon:
                     Icon(Icons.location_on_outlined),
               ),
-              validator: (value) {
-                if (value == null ||
-                    value.trim().isEmpty) {
-                  return 'Lokasi wajib diisi';
-                }
-                return null;
-              },
+              validator: validateLocation,
             ),
 
             const SizedBox(height: 16),
@@ -413,6 +438,7 @@ class _ReportPageState extends State<ReportPage> {
               lost
                   ? 'Tanggal Kehilangan'
                   : 'Tanggal Penemuan',
+              isRequired: true,
             ),
 
             OutlinedButton.icon(
@@ -422,7 +448,7 @@ class _ReportPageState extends State<ReportPage> {
                 color: campusPurple,
               ),
               label: Text(
-                '${date.day}/${date.month}/${date.year}',
+                formatDateDisplay(date),
                 style: const TextStyle(
                   color: campusInk,
                 ),
@@ -450,24 +476,33 @@ class _ReportPageState extends State<ReportPage> {
             TextFormField(
               controller: time,
               keyboardType: TextInputType.datetime,
-              decoration: const InputDecoration(
+              textInputAction: TextInputAction.next,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(
+                  RegExp(r'[0-9:]'),
+                ),
+                LengthLimitingTextInputFormatter(5),
+              ],
+              decoration: InputDecoration(
                 hintText: 'HH:mm, contoh 09:30',
-                prefixIcon:
-                    Icon(Icons.access_time_outlined),
+                prefixIcon: const Icon(
+                  Icons.access_time_outlined,
+                ),
+                suffixIcon: IconButton(
+                  tooltip: 'Pilih jam',
+                  icon: const Icon(
+                    Icons.schedule,
+                    color: campusPurple,
+                  ),
+                  onPressed: selectTime,
+                ),
               ),
               validator: (value) {
-                if (value == null ||
-                    value.trim().isEmpty) {
-                  return null;
-                }
-
-                final valid = RegExp(
-                  r'^([01]\d|2[0-3]):[0-5]\d$',
-                ).hasMatch(value.trim());
-
-                return valid
-                    ? null
-                    : 'Gunakan format HH:mm';
+                return validateTime(value) ??
+                    validateNotInFuture(
+                      date: date,
+                      time: value ?? '',
+                    );
               },
             ),
 
@@ -478,54 +513,44 @@ class _ReportPageState extends State<ReportPage> {
               lost
                   ? 'Ciri-ciri Barang'
                   : 'Deskripsi Barang',
+              isRequired: true,
             ),
 
             TextFormField(
               controller: description,
               maxLines: 3,
+              maxLength: 500,
+              textCapitalization:
+                  TextCapitalization.sentences,
               decoration: const InputDecoration(
                 hintText: 'Tuliskan ciri-ciri barang',
                 alignLabelWithHint: true,
               ),
-              validator: (value) {
-                if (value == null ||
-                    value.trim().isEmpty) {
-                  return 'Deskripsi wajib diisi';
-                }
-                return null;
-              },
+              validator: validateDescription,
             ),
 
             const SizedBox(height: 16),
 
             // KONTAK PELAPOR
-            const _FieldLabel('Nomor WhatsApp Pelapor'),
+            const _FieldLabel(
+              'Nomor WhatsApp Pelapor',
+              isRequired: true,
+            ),
 
             TextFormField(
               controller: contact,
               keyboardType: TextInputType.phone,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(
+                  RegExp(r'[0-9+\-\s]'),
+                ),
+                LengthLimitingTextInputFormatter(20),
+              ],
               decoration: const InputDecoration(
                 hintText: 'Contoh: 081234567890 atau +6281234567890',
                 prefixIcon: Icon(Icons.phone_outlined),
               ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Nomor WhatsApp wajib diisi';
-                }
-
-                final normalized =
-                    _normalizeWhatsAppNumber(value);
-
-                final isValid = RegExp(
-                  r'^628[0-9]{7,11}$',
-                ).hasMatch(normalized);
-
-                if (!isValid) {
-                  return 'Masukkan nomor WhatsApp Indonesia yang valid';
-                }
-
-                return null;
-              },
+              validator: validateWhatsApp,
             ),
 
             const SizedBox(height: 6),
@@ -550,7 +575,7 @@ class _ReportPageState extends State<ReportPage> {
             const SizedBox(height: 8),
 
             InkWell(
-              onTap: pickingImage ? null : pickImage,
+              onTap: pickingImage || saving ? null : pickImage,
               borderRadius: BorderRadius.circular(16),
               child: Container(
                 width: double.infinity,
@@ -593,7 +618,7 @@ class _ReportPageState extends State<ReportPage> {
                               ),
                               SizedBox(height: 6),
                               Text(
-                                'Klik untuk memilih foto dari perangkat',
+                                'Ketuk untuk memilih foto dari perangkat',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: Colors.black54,
@@ -602,7 +627,7 @@ class _ReportPageState extends State<ReportPage> {
                               ),
                               SizedBox(height: 6),
                               Text(
-                                'Maksimal 5 MB',
+                                'JPG, PNG, atau WEBP · Maksimal 5 MB',
                                 style: TextStyle(
                                   color: Colors.grey,
                                   fontSize: 11,
@@ -649,7 +674,7 @@ class _ReportPageState extends State<ReportPage> {
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton.icon(
-                  onPressed: removeImage,
+                  onPressed: saving ? null : removeImage,
                   icon: const Icon(
                     Icons.delete_outline,
                     color: Colors.redAccent,
@@ -692,11 +717,13 @@ class _ReportPageState extends State<ReportPage> {
                       Icons.send_outlined,
                     ),
               label: Text(
-                saving
-                    ? 'Menyimpan...'
-                    : lost
-                        ? 'Kirim Laporan Hilang'
-                        : 'Kirim Laporan Ditemukan',
+                uploadingPhoto
+                    ? 'Mengunggah foto...'
+                    : saving
+                        ? 'Menyimpan...'
+                        : lost
+                            ? 'Kirim Laporan Hilang'
+                            : 'Kirim Laporan Ditemukan',
               ),
             ),
 
@@ -710,8 +737,9 @@ class _ReportPageState extends State<ReportPage> {
 
 class _FieldLabel extends StatelessWidget {
   final String label;
+  final bool isRequired;
 
-  const _FieldLabel(this.label);
+  const _FieldLabel(this.label, {this.isRequired = false});
 
   @override
   Widget build(BuildContext context) {
@@ -719,12 +747,21 @@ class _FieldLabel extends StatelessWidget {
       padding: const EdgeInsets.only(
         bottom: 6,
       ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: campusInk,
-          fontWeight: FontWeight.bold,
-          fontSize: 14,
+      child: Text.rich(
+        TextSpan(
+          text: label,
+          style: const TextStyle(
+            color: campusInk,
+            fontWeight: FontWeight.bold,
+            fontSize: 14,
+          ),
+          children: [
+            if (isRequired)
+              const TextSpan(
+                text: ' *',
+                style: TextStyle(color: Colors.redAccent),
+              ),
+          ],
         ),
       ),
     );
